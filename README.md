@@ -20,20 +20,16 @@ python3 -m http.server 8000   # then open http://localhost:8000
 2. Repo → **Settings → Pages** → Source: *Deploy from a branch* → `main` / `(root)` → Save.
 3. Your site appears at `https://<your-username>.github.io/<repo-name>/`.
 
-## Turning on the AI features (Cloudflare Worker)
-The Worker is already deployed at `https://chinese-ai-proxy.chinese-learner-eaxx.workers.dev` and `index.html` points to it. Remaining one-time steps: add the secret `ANTHROPIC_API_KEY` and set `ALLOWED_ORIGINS` to your site (Cloudflare dashboard → Workers → chinese-ai-proxy → Settings → Variables and Secrets). The steps below are for redeploying from scratch.
+## Hosting (free): one Cloudflare Worker
+The Worker in `worker/` serves this page (it reads `index.html` from the GitHub repo) and answers the
+AI requests (dictionary, lenient marking, sentence pinyin, example sentences) with Cloudflare Workers AI,
+so no API key or payment is needed. Share the Worker URL.
 
-The dictionary, lenient AI marking, sentence pinyin and example sentences need Claude. On claude.ai they work
-automatically; on GitHub Pages they need the small proxy in `worker/`, which keeps your Anthropic API key secret.
+To update the live site: replace `index.html` in the GitHub repo. It goes live within a couple of minutes.
+To redeploy the Worker: `cd worker && wrangler deploy`.
 
-1. Install Wrangler and log in: `npm i -g wrangler && wrangler login`
-2. `cd worker`, then edit `wrangler.jsonc`: set `ALLOWED_ORIGINS` to your site, e.g. `https://<username>.github.io`
-3. Store your key (never put it in a file): `wrangler secret put ANTHROPIC_API_KEY`
-4. Deploy: `wrangler deploy`. It prints a URL like `https://chinese-ai-proxy.<you>.workers.dev`
-5. In `index.html`, set `const AI_ENDPOINT='<that URL>'`, commit and push.
-
-Tips: set a monthly spend limit in the Anthropic console, and keep `ALLOWED_ORIGINS` limited to your own site.
-Without the proxy the page still works; AI-only buttons say "not available" and typed answers use a simple word match.
+## Word data
+`words.json` holds about 4,800 HSK 1-6 words from [complete-hsk-vocabulary](https://github.com/drkameleon/complete-hsk-vocabulary) (MIT), with meanings from CC-CEDICT (CC BY-SA 4.0). The page merges it with the hand-written topics and offers a "Fresh mix" that picks new words every lesson. Upload `words.json` next to `index.html`.
 
 ## Notes
 - Word lists were written by hand, not copied from an official HSK list. Please verify them.

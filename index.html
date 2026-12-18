@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Learn Chinese Everyday</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#c8102e">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Learn Chinese">
 <meta name="description" content="Learn Mandarin Chinese every day with HSK 1-6 flashcards, topics, pinyin, pronunciation and a dictionary.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Ma+Shan+Zheng&family=Noto+Sans:wght@400;500;700&family=Noto+Serif+SC:wght@400;700&display=swap">
 <style>
@@ -225,6 +231,7 @@ mark.err{background:#ffd7d7;color:#8a1010;text-decoration:underline wavy #d33;te
 #sheet.ok #snext{background:#2e9e4f}
 #snext:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 @media (prefers-reduced-motion: reduce){#sheet{transition:none}}
+.credit{margin-top:1.5rem;font:.75rem system-ui,sans-serif;color:var(--lvmuted)}.credit a{color:var(--red)}
 </style>
 </head>
 <body>
@@ -241,9 +248,11 @@ mark.err{background:#ffd7d7;color:#8a1010;text-decoration:underline wavy #d33;te
   <div class="dictbar"><input id="dq" type="search" placeholder="Search English, Chinese or pinyin…" aria-label="Dictionary search" autocomplete="off"><button id="dgo">Search</button></div>
   <div id="dres" aria-live="polite"></div>
   <div id="daily"></div>
+  <button id="inst" class="lnk" hidden>📲 Install this app</button>
   <h2 class="h2b">Choose your HSK level</h2>
   <div id="list"></div>
   <button id="reset" class="lnk">Reset my progress</button>
+  <p class="credit">Word data: <a href="https://github.com/drkameleon/complete-hsk-vocabulary">complete-hsk-vocabulary</a> (MIT), meanings from CC-CEDICT (CC BY-SA 4.0).</p>
 </section>
 
 <div id="tp" role="dialog" aria-label="Choose a topic"><button id="tpback">← Levels</button><h2 id="tph"></h2><div id="tpl"></div></div>
@@ -323,7 +332,7 @@ const TOP={
 ["Science & Nature",`基因|jīyīn|gene;细胞|xìbāo|cell;宇宙|yǔzhòu|universe;能源|néngyuán|energy source;辐射|fúshè|radiation;生态|shēngtài|ecology;灾害|zāihài|disaster;地震|dìzhèn|earthquake;物种|wùzhǒng|species;化学|huàxué|chemistry`],
 ["Emotion & Literature",`感慨|gǎnkǎi|to sigh with feeling;忧郁|yōuyù|melancholy;惊讶|jīngyà|surprised;惆怅|chóuchàng|wistful;欣慰|xīnwèi|gratified;愤怒|fènnù|furious;含蓄|hánxù|subtle / reserved;诗歌|shīgē|poetry;比喻|bǐyù|metaphor;意境|yìjìng|artistic mood`]]
 };
-let tpn=0,topicName='';
+let tpn=0,topicName='',freshLvl=0;
 (function(){const T=s=>s.split(';').map(x=>{const a=x.split('|');return[a[0],a[1].normalize('NFC'),a[2],'','']});
   for(const n in TOP){const L=LEVELS[n],starter=L.w.slice();L.topics=[{name:'Starter set',w:starter},...TOP[n].map(([name,s])=>({name,w:T(s)}))];L.w=L.topics.flatMap(x=>x.w)}})();
 
@@ -393,7 +402,9 @@ function check(input,en){
 }
 
 function start(n,ti){
-  words=n==='R'?weakList().sort(()=>Math.random()-.5):(ti==null?LEVELS[n].w:LEVELS[n].topics[ti].w);topicName=(n==='R'||ti==null)?'':LEVELS[n].topics[ti].name;cfg=CFG[n==='R'?1:n];lvl=n;sess={ok:0,miss:0,streak:0,n:0,best:0};last=-1;deck=[];run++;
+  freshLvl=ti==='fresh'?n:0;
+  words=n==='R'?shuffle(weakList()):ti==='fresh'?freshMix(n):(ti==null?LEVELS[n].w:LEVELS[n].topics[ti].w);
+  topicName=n==='R'?'':ti==='fresh'?'Fresh mix':ti==null?'':LEVELS[n].topics[ti].name;cfg=CFG[n==='R'?1:n];lvl=n;sess={ok:0,miss:0,streak:0,n:0,best:0};last=-1;deck=[];run++;
   tag();
   stage.classList.add('on');document.body.classList.add('locked');
   later(spawn,150,run);
@@ -507,6 +518,11 @@ function spawn(){
 ans.addEventListener('keydown',e=>{if(e.key==='Enter'&&cur&&cur.onEnter){e.preventDefault();cur.onEnter()}});
 nextBtn.addEventListener('click',()=>cur&&cur.onNext&&cur.onNext());
 if('speechSynthesis' in window)speechSynthesis.getVoices();
+let deferredInstall;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;$('#inst').hidden=false});
+$('#inst').addEventListener('click',async()=>{if(!deferredInstall)return;deferredInstall.prompt();await deferredInstall.userChoice;deferredInstall=null;$('#inst').hidden=true});
+addEventListener('appinstalled',()=>{$('#inst').hidden=true});
+if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(()=>{});
 
 /* ---- Claude-powered helpers (dictionary + lenient marking) ---- */
 let AIS,aiOff=false;
@@ -621,7 +637,7 @@ function summary(){
   d.innerHTML=`<div class="sbox"><h3>Lesson complete!</h3><p class="big">${acc}%</p><p>accuracy · ✓ ${sess.ok} · ✗ ${sess.miss} · best streak 🔥 ${sess.best}</p><div class="sbtn"><button id="sgo">Keep going</button><button id="sx" class="alt">Finish</button></div></div>`;
   stage.appendChild(d);beep([[523,0,.15],[659,.12,.15],[784,.24,.3]]);
   if(!matchMedia('(prefers-reduced-motion: reduce)').matches)burst(d.firstElementChild);
-  d.querySelector('#sgo').onclick=()=>{d.remove();sess={ok:0,miss:0,streak:0,n:0,best:0};tag();spawn()};
+  d.querySelector('#sgo').onclick=()=>{d.remove();sess={ok:0,miss:0,streak:0,n:0,best:0};tag();if(freshLvl){words=freshMix(freshLvl);deck=[];last=-1}spawn()};
   d.querySelector('#sx').onclick=()=>{d.remove();stop()};d.querySelector('#sgo').focus();
 }
 async function sentPy(btn,box,zh){
@@ -650,12 +666,12 @@ function openTopics(n){
   const L=LEVELS[n],s=(SAVE.st||{})[n]||{};tpn=n;
   const card=(i,name,ws)=>{const k=ws.filter(w=>(s[w[0]]||0)>=2).length;return `<button class="tc" data-t="${i}"><b>${name}</b><span>${ws.length} words · ${k}/${ws.length} learned</span><span class="pbar"><i style="width:${100*k/ws.length}%"></i></span></button>`};
   $('#tph').textContent='HSK '+n+' · choose a topic';
-  $('#tpl').innerHTML=card('all','All topics mixed',L.w)+L.topics.map((x,i)=>card(i,x.name,x.w)).join('');
+  $('#tpl').innerHTML=card('fresh','✨ Fresh mix: 20 new picks every lesson',L.w)+card('all','All words mixed',L.w)+L.topics.map((x,i)=>card(i,x.name,x.w)).join('');
   $('#tp').classList.add('on');document.body.classList.add('locked');$('#tp').scrollTop=0;
 }
 function closeTopics(){$('#tp').classList.remove('on');document.body.classList.remove('locked');tpn=0;paintProg()}
 $('#tpback').addEventListener('click',closeTopics);
-$('#tpl').addEventListener('click',e=>{const b=e.target.closest('.tc');if(!b)return;const n=tpn,v=b.dataset.t;$('#tp').classList.remove('on');start(n,v==='all'?null:+v)});
+$('#tpl').addEventListener('click',e=>{const b=e.target.closest('.tc');if(!b)return;const n=tpn,v=b.dataset.t;$('#tp').classList.remove('on');start(n,v==='all'?null:v==='fresh'?'fresh':+v)});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#tp').classList.contains('on')&&!stage.classList.contains('on'))closeTopics()});
 async function genEx(btn,box,han,py,en){
   const s=await getSample();if(!s){btn.textContent='Not available here';btn.disabled=true;return}
@@ -670,6 +686,32 @@ async function genEx(btn,box,han,py,en){
     row.append(mk('ezh',r.zh,'zh-CN'),sp);box.textContent='';box.append(row,mk('epy',String(r.pinyin||'').normalize('NFC')),mk('een',r.en));btn.remove();
   }catch(_){btn.disabled=false;btn.textContent='Try again'}
 }
+
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+/* A fresh sample each lesson: mostly unseen words, some weak ones, a little review of learned ones */
+function freshMix(n,size=20){
+  const L=LEVELS[n],s=(SAVE.st||{})[n]||{},take=(a,k)=>shuffle(a.slice()).slice(0,Math.max(0,k));
+  const unseen=L.w.filter(w=>!(w[0] in s)),weak=L.w.filter(w=>w[0] in s&&s[w[0]]<2),done=L.w.filter(w=>(s[w[0]]||0)>=2);
+  let pick=[...take(unseen,Math.round(size*.6)),...take(weak,Math.round(size*.25))];
+  pick=[...pick,...take(done,size-pick.length)];
+  if(pick.length<size){const have=new Set(pick);pick=[...pick,...take(L.w.filter(w=>!have.has(w)),size-pick.length)]}
+  return shuffle(pick);
+}
+/* Large word bank (words.json, ~4,800 HSK 1-6 words) merged in once it has loaded */
+const CATS={V:'Verbs',N:'Nouns',A:'Adjectives',D:'Adverbs',M:'Numbers & measure words',R:'Pronouns',I:'Idioms & set phrases',O:'Other words'};
+function mergeBank(bank){
+  const known=new Set();Object.values(LEVELS).forEach(l=>l.w.forEach(w=>known.add(w[0])));
+  for(const n in bank){
+    const L=LEVELS[n];if(!L||L.bank)continue;
+    const add=bank[n].filter(r=>!known.has(r[0])).map(r=>{known.add(r[0]);return[r[0],String(r[1]).normalize('NFC'),r[2],'','',undefined,r[3]]});
+    const by={};add.forEach(w=>(by[w[6]]=by[w[6]]||[]).push(w));
+    Object.keys(CATS).forEach(k=>{if((by[k]||[]).length>=10)L.topics.push({name:CATS[k],w:by[k]})});
+    L.w.push(...add);L.bank=true;
+  }
+  paintProg();paintDaily();
+  if(tpn&&$('#tp').classList.contains('on')&&!stage.classList.contains('on'))openTopics(tpn);
+}
+if(window.fetch&&/^https?:/.test(location.protocol))fetch('words.json').then(r=>r.ok?r.json():null).then(b=>{if(b)mergeBank(b)}).catch(()=>{});
 
 const dres=$('#dres'),dgo=$('#dgo');
 const dnote=m=>{dres.textContent='';const p=document.createElement('p');p.className='dnote';p.textContent=m;dres.append(p)};
